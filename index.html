@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>自适应移动端轮播 | 轻量级触摸滑动</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            /* 禁用文本选择，提升滑动体验 */
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        body {
+            background: #f5f7fa;
+            font-family: system-ui, -apple-system, 'Segoe UI', 'Helvetica Neue', Helvetica, 'Noto Sans', sans-serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 16px;
+            background-color: pink;
+        }
+
+        /* 轮播容器 - 卡片式设计，圆润现代 */
+        .carousel-container {
+            width: 100%;
+            max-width: 500px;   /* 手机端最大宽度舒适，大屏居中 */
+            margin: 0 auto;
+            border-radius: 28px;
+            background: #ffffff;
+            box-shadow: 0 20px 35px -12px rgba(0, 0, 0, 0.2), 0 0 0 1px rgba(0, 0, 0, 0.02);
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* 轮播主体 - 滑动区域 */
+        .carousel {
+            position: relative;
+            width: 100%;
+            overflow: hidden;
+            touch-action: pan-y pinch-zoom;  /* 优化触摸: 垂直滚动保留，水平轮播由js控制但保留手势 */
+        }
+
+        .carousel-track {
+            display: flex;
+            transition: transform 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+            will-change: transform;
+        }
+
+        .carousel-slide {
+            flex-shrink: 0;
+            width: 100%;
+            position: relative;
+            background: #eef2f6;
+        }
+
+        /* 图片样式 - 保证比例，充满宽度，高度自适应（通常移动端推荐宽高比16:9或1:1）这里用灵活高度但限制美观 */
+        .carousel-slide img {
+            width: 100%;
+            height: auto;
+            display: block;
+            object-fit: cover;
+            pointer-events: none;  /* 避免拖动时干扰图片拖拽行为 */
+        }
+
+        /* 如果图片未加载或占位，背景柔和 */
+        .carousel-slide .slide-placeholder {
+            aspect-ratio: 16 / 9;
+            background: linear-gradient(135deg, #d4d8dd, #e9ecef);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #6c757d;
+            font-size: 0.9rem;
+        }
+
+        /* 自定义指示器 (dots) - 现代胶囊风格 */
+        .carousel-indicators {
+            position: absolute;
+            bottom: 16px;
+            left: 0;
+            right: 0;
+            display: flex;
+            justify-content: center;
+            gap: 8px;
+            padding: 8px 12px;
+            z-index: 10;
+            background: rgba(0, 0, 0, 0.3);
+            backdrop-filter: blur(8px);
+            border-radius: 40px;
+            width: fit-content;
+            margin: 0 auto;
+            pointer-events: auto;
+        }
+
+        .indicator {
+            width: 8px;
+            height: 8px;
+            border-radius: 20px;
+            background-color: rgba(255, 255, 255, 0.6);
+            transition: all 0.2s ease;
+            cursor: pointer;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+        }
+
+        .indicator.active {
+            width: 24px;
+            background-color: #ffffff;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+        }
+
+        /* 左右导航箭头 (移动端可选但保留增强，触摸滑动为主，箭头为辅助) */
+        .carousel-btn {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 40px;
+            height: 40px;
+            background: rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(5px);
+            border-radius: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 24px;
+            font-weight: 300;
+            cursor: pointer;
+            z-index: 15;
+            transition: background 0.2s, opacity 0.2s;
+            opacity: 0.7;
+            user-select: none;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+        }
+
+        .carousel-btn:active {
+            background: rgba(0, 0, 0, 0.8);
+            transform: translateY(-50%) scale(0.95);
+        }
+
+        .btn-prev {
+            left: 12px;
+        }
+
+        .btn-next {
+            right: 12px;
+        }
+
+        /* 对于超小屏幕，箭头稍小一点 */
+        @media (max-width: 480px) {
+            .carousel-btn {
+                width: 36px;
+                height: 36px;
+                font-size: 20px;
+            }
+            .btn-prev {
+                left: 8px;
+            }
+            .btn-next {
+                right: 8px;
+            }
+            .carousel-indicators {
+                bottom: 12px;
+                gap: 6px;
+                padding: 6px 10px;
+            }
+            .indicator {
+                width: 6px;
+                height: 6px;
+            }
+            .indicator.active {
+                width: 20px;
+            }
+        }
+
+        /* 可选: 如果完全不需要箭头，可隐藏，但默认保留增强体验，适应习惯 */
+        @media (hover: hover) {
+            .carousel-btn:hover {
+                opacity: 1;
+                background: rgba(0, 0, 0, 0.7);
+            }
+        }
+
+        /* 防拖拽图片时页面滚动影响，body 确保垂直滚动正常但轮播内部滑动不干扰 */
+        .no-scroll {
+            touch-action: pan-y pinch-zoom;
+        }
+
+        /* 描述文字或者叠加层示例 (可选 优雅增加内容) */
+        .slide-caption {
+            position: absolute;
+            bottom: 20px;
+            left: 16px;
+            right: 16px;
+            background: linear-gradient(to top, rgba(0,0,0,0.6), transparent);
+            padding: 12px 8px 6px 8px;
+            border-radius: 16px;
+            color: white;
+            font-size: 14px;
+            font-weight: 500;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.3);
+            pointer-events: none;
+            backdrop-filter: blur(2px);
+        }
+
+        /* 示例中如果图片不理想可以加fallback背景 */
+        img {
+            background: #e9ecef;
+        }
+    </style>
+</head>
+<body>
+<div class="carousel-container">
+    <div class="carousel" id="carousel">
+        <div class="carousel-track" id="carouselTrack">
+            <!-- 轮播项 1 -->
+            <div class="carousel-slide">
+                <img src="https://picsum.photos/id/1015/800/600"  loading="eager">
+                <div class="slide-caption">🌸 春日花海 · 浪漫时光</div>
+            </div>
+            <!-- 轮播项 2 -->
+            <div class="carousel-slide">
+                <img src="https://picsum.photos/id/104/800/600"  loading="eager">
+                <div class="slide-caption">🌸 春日花海 · 浪漫时光</div>
+            </div>
+            <!-- 轮播项 3 -->
+            <div class="carousel-slide">
+                <img src="https://picsum.photos/id/106/800/600" loading="eager">
+                <div class="slide-caption">🌸 春日花海 · 浪漫时光</div>
+            </div>
+            <!-- 轮播项 4 -->
+            <!-- <div class="carousel-slide">
+                <img src="https://picsum.photos/id/15/800/600" alt="Leaf closeup" loading="eager">
+                <div class="slide-caption">🍃 叶脉纹理 · 自然美学</div>
+            </div> -->
+            <!-- 轮播项 5 -->
+            <!-- <div class="carousel-slide">
+                <img src="https://picsum.photos/id/169/800/600" alt="Sunset over sea" loading="eager">
+                <div class="slide-caption">🌅 海上落日 · 橘子海</div>
+            </div> -->
+        </div>
+    </div>
+
+    <!-- 指示器动态生成，但也可以在html中预留，js动态生成确保数量同步 -->
+    <div class="carousel-indicators" id="indicators"></div>
+
+    <!-- 左右按钮 (可选，移动端依然有参考价值) -->
+    <div class="carousel-btn btn-prev" id="prevBtn">‹</div>
+    <div class="carousel-btn btn-next" id="nextBtn">›</div>
+</div>
+
+<script>
+    (function(){
+        // ---------- DOM 元素 ----------
+        const track = document.getElementById('carouselTrack');
+        const slides = Array.from(document.querySelectorAll('.carousel-slide'));
+        const indicatorsContainer = document.getElementById('indicators');
+        const prevBtn = document.getElementById('prevBtn');
+        const nextBtn = document.getElementById('nextBtn');
+        
+        // 轮播配置
+        let currentIndex = 0;            // 当前索引从0开始
+        const totalSlides = slides.length;
+        let autoPlayInterval = null;
+        let isDragging = false;
+        let startPosX = 0;
+        let currentTranslate = 0;
+        let startTranslate = 0;
+        let animationFrame = null;
+        let isSwiping = false;              // 滑动中避免同时触发点击/自动轮播干扰
+        
+        // 自动轮播间隔时间 (ms)
+        const AUTO_PLAY_DELAY = 3500;
+        
+        // 滑动阈值 (移动距离超过20px触发切换)
+        const SWIPE_THRESHOLD = 30;
+        
+        // 是否启用自动轮播 (默认为true)
+        let autoPlayEnabled = true;
+        
+        // ---------- 辅助函数: 更新track位置（无动画直接设置，用于拖拽实时）----------
+        function setTrackPosition(translateX, withTransition = false) {
+            if (!track) return;
+            if (withTransition) {
+                track.style.transition = 'transform 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94)';
+            } else {
+                track.style.transition = 'none';
+            }
+            track.style.transform = `translateX(${translateX}px)`;
+            // 强制重绘，保证transition下次生效正确
+            if (!withTransition) {
+                // 触发重绘
+                void track.offsetHeight;
+            }
+        }
+        
+        // 获取当前应该偏移的量 (基于索引计算)
+        function getOffsetByIndex(index) {
+            if (!track.parentElement) return 0;
+            const containerWidth = track.parentElement.clientWidth;
+            return -index * containerWidth;
+        }
+        
+        // 更新轮播位置 + 更新指示器样式 (带动画)
+        function goToSlide(index, withAnimation = true) {
+            if (index < 0) index = 0;
+            if (index >= totalSlides) index = totalSlides - 1;
+            if (index === currentIndex && withAnimation) return;
+            
+            currentIndex = index;
+            const containerWidth = track.parentElement.clientWidth;
+            const targetTranslate = -currentIndex * containerWidth;
+            
+            // 更新指示器样式
+            updateIndicators();
+            
+            // 应用变换
+            if (withAnimation) {
+                setTrackPosition(targetTranslate, true);
+            } else {
+                setTrackPosition(targetTranslate, false);
+            }
+            // 重置当前拖拽偏移记录
+            currentTranslate = targetTranslate;
+            startTranslate = targetTranslate;
+        }
+        
+        // 下一张
+        function nextSlide() {
+            if (totalSlides === 0) return;
+            let newIndex = currentIndex + 1;
+            if (newIndex >= totalSlides) {
+                // 无缝循环: 如果是最后一张，跳转到第一张
+                newIndex = 0;
+            }
+            goToSlide(newIndex, true);
+        }
+        
+        // 上一张
+        function prevSlide() {
+            if (totalSlides === 0) return;
+            let newIndex = currentIndex - 1;
+            if (newIndex < 0) {
+                newIndex = totalSlides - 1;
+            }
+            goToSlide(newIndex, true);
+        }
+        
+        // 创建指示器小圆点
+        function buildIndicators() {
+            if (!indicatorsContainer) return;
+            indicatorsContainer.innerHTML = '';
+            for (let i = 0; i < totalSlides; i++) {
+                const dot = document.createElement('div');
+                dot.classList.add('indicator');
+                if (i === currentIndex) dot.classList.add('active');
+                dot.dataset.index = i;
+                dot.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const idx = parseInt(dot.dataset.index, 10);
+                    if (!isNaN(idx) && idx !== currentIndex) {
+                        goToSlide(idx, true);
+                        resetAutoPlay();    // 用户点击重置自动计时
+                    }
+                });
+                indicatorsContainer.appendChild(dot);
+            }
+        }
+        
+        function updateIndicators() {
+            const dots = document.querySelectorAll('.indicator');
+            dots.forEach((dot, idx) => {
+                if (idx === currentIndex) {
+                    dot.classList.add('active');
+                } else {
+                    dot.classList.remove('active');
+                }
+            });
+        }
+        
+        // 自动轮播控制
+        function startAutoPlay() {
+            if (!autoPlayEnabled) return;
+            if (autoPlayInterval) clearInterval(autoPlayInterval);
+            autoPlayInterval = setInterval(() => {
+                // 如果正在拖拽或滑动中，不自动切换，避免冲突
+                if (!isDragging && !isSwiping) {
+                    nextSlide();
+                }
+            }, AUTO_PLAY_DELAY);
+        }
+        
+        function stopAutoPlay() {
+            if (autoPlayInterval) {
+                clearInterval(autoPlayInterval);
+                autoPlayInterval = null;
+            }
+        }
+        
+        function resetAutoPlay() {
+            if (autoPlayEnabled) {
+                stopAutoPlay();
+                startAutoPlay();
+            }
+        }
+        
+        // 根据容器宽度重新校准位置 (防止resize偏移)
+        function reflowPosition() {
+            if (!track || !track.parentElement) return;
+            const containerWidth = track.parentElement.clientWidth;
+            const targetTranslate = -currentIndex * containerWidth;
+            setTrackPosition(targetTranslate, false);
+            currentTranslate = targetTranslate;
+            startTranslate = targetTranslate;
+        }
+        
+        // ---------- 触摸 / 鼠标拖拽滑动逻辑 (支持移动端与PC调试) ----------
+        function getTouchClientX(e) {
+            if (e.touches) {
+                return e.touches[0].clientX;
+            }
+            return e.clientX;
+        }
+        
+        function onDragStart(e) {
+            // 阻止默认事件避免图片拖拽以及页面滚动干扰 (但touchmove需要 preventDefault 选择性)
+            // 只对主要触摸点响应
+            if (e.type === 'mousedown') {
+                e.preventDefault();
+            }
+            if (e.type === 'touchstart') {
+                // 允许垂直滚动不阻止，但水平滑动时阻止页面滚动，通过判断方向? 简单起见在touchmove时做preventDefault条件
+                // 这里仅记录起始点，不立即阻止垂直滚动
+            }
+            isDragging = true;
+            isSwiping = false;
+            startPosX = getTouchClientX(e);
+            
+            // 停止自动轮播暂时不停止，但是滑动期间auto不会切换（因为isDragging锁），但是为了性能，停止自动计时，结束再重置
+            stopAutoPlay();
+            
+            // 获取当前的transform实际值（基于样式）
+            const computedTransform = window.getComputedStyle(track).transform;
+            let matrixVal = 0;
+            if (computedTransform !== 'none') {
+                const matrix = computedTransform.match(/matrix.*\((.+)\)/);
+                if (matrix) {
+                    const values = matrix[1].split(', ');
+                    matrixVal = parseFloat(values[4]); // translateX值
+                    if (isNaN(matrixVal)) matrixVal = 0;
+                }
+            }
+            startTranslate = matrixVal;
+            currentTranslate = startTranslate;
+            // 禁用过渡以便拖拽时实时跟随手指
+            track.style.transition = 'none';
+        }
+        
+        function onDragMove(e) {
+            if (!isDragging) return;
+            const currentX = getTouchClientX(e);
+            const deltaX = currentX - startPosX;
+            let newTranslate = startTranslate + deltaX;
+            
+            // 边界弹性效果（可选，增加阻尼效果 稍微限制超出范围）
+            const containerWidth = track.parentElement.clientWidth;
+            const minTranslate = -(totalSlides - 1) * containerWidth;
+            const maxTranslate = 0;
+            // 添加缓动边界阻力: 超出范围时阻力系数0.3
+            if (newTranslate > maxTranslate) {
+                const over = newTranslate - maxTranslate;
+                newTranslate = maxTranslate + over * 0.3;
+            } else if (newTranslate < minTranslate) {
+                const under = newTranslate - minTranslate;
+                newTranslate = minTranslate + under * 0.3;
+            }
+            
+            currentTranslate = newTranslate;
+            track.style.transform = `translateX(${currentTranslate}px)`;
+            
+            // 可选: 在移动过程中避免页面滚动，如果水平滑动幅度大就阻止默认滚动
+            if (Math.abs(deltaX) > 8 && e.cancelable) {
+                e.preventDefault();
+            }
+        }
+        
+        function onDragEnd(e) {
+            if (!isDragging) {
+                // 重置标记
+                isSwiping = false;
+                return;
+            }
+            isDragging = false;
+            
+            // 判断是否切换页面
+            const containerWidth = track.parentElement.clientWidth;
+            const deltaX = currentTranslate - startTranslate;
+            const threshold = SWIPE_THRESHOLD;
+            
+            let targetIndex = currentIndex;
+            // 如果滑动距离大于阈值，切换页面
+            if (Math.abs(deltaX) > threshold) {
+                if (deltaX < 0) {
+                    // 向左滑动，下一张
+                    targetIndex = currentIndex + 1;
+                } else {
+                    // 向右滑动，上一张
+                    targetIndex = currentIndex - 1;
+                }
+            } else {
+                // 没有超过阈值，回到当前索引
+                targetIndex = currentIndex;
+            }
+            
+            // 边界处理循环
+            if (targetIndex < 0) {
+                targetIndex = totalSlides - 1;
+            } else if (targetIndex >= totalSlides) {
+                targetIndex = 0;
+            }
+            
+            // 恢复过渡动画
+            track.style.transition = 'transform 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94)';
+            const finalTranslate = -targetIndex * containerWidth;
+            track.style.transform = `translateX(${finalTranslate}px)`;
+            
+            // 更新全局索引和指示器
+            if (targetIndex !== currentIndex) {
+                currentIndex = targetIndex;
+                updateIndicators();
+            }
+            
+            // 同步保存偏移量记录
+            currentTranslate = finalTranslate;
+            startTranslate = finalTranslate;
+            
+            // 重置自动轮播 (手势结束后)
+            if (autoPlayEnabled) {
+                stopAutoPlay();
+                startAutoPlay();
+            }
+            isSwiping = false;
+        }
+        
+        // 添加触摸/鼠标事件，同时兼容pc测试
+        function bindEvents() {
+            const carouselElement = document.getElementById('carousel');
+            if (!carouselElement) return;
+            
+            // 触摸事件 (移动端)
+            carouselElement.addEventListener('touchstart', onDragStart, { passive: false });
+            carouselElement.addEventListener('touchmove', onDragMove, { passive: false });
+            carouselElement.addEventListener('touchend', onDragEnd);
+            carouselElement.addEventListener('touchcancel', onDragEnd);
+            
+            // 鼠标事件 (PC端辅助)
+            carouselElement.addEventListener('mousedown', onDragStart);
+            window.addEventListener('mousemove', (e) => {
+                if (isDragging) {
+                    onDragMove(e);
+                }
+            });
+            window.addEventListener('mouseup', (e) => {
+                if (isDragging) {
+                    onDragEnd(e);
+                }
+            });
+            // 防止鼠标离开时还保持拖拽状态
+            carouselElement.addEventListener('dragstart', (e) => e.preventDefault());
+        }
+        
+        // 窗口resize 重新校准位置
+        window.addEventListener('resize', () => {
+            reflowPosition();
+        });
+        
+        // 监听可见性变化 (如果页面隐藏时停止自动轮播，节省性能，返回时重新开启)
+        function handleVisibilityChange() {
+            if (document.hidden) {
+                stopAutoPlay();
+            } else {
+                if (autoPlayEnabled) {
+                    stopAutoPlay();
+                    startAutoPlay();
+                }
+            }
+        }
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        
+        // 箭头事件绑定，同时重置自动计时
+        function bindControls() {
+            if (prevBtn) {
+                prevBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    prevSlide();
+                    resetAutoPlay();
+                });
+            }
+            if (nextBtn) {
+                nextBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    nextSlide();
+                    resetAutoPlay();
+                });
+            }
+        }
+        
+        // 初始化: 构建指示器，设置初始位置，启动自动轮播
+        function init() {
+            buildIndicators();
+            bindEvents();
+            bindControls();
+            // 确保初始位置正确
+            if (track && track.parentElement) {
+                const containerWidth = track.parentElement.clientWidth;
+                const initialTranslate = -currentIndex * containerWidth;
+                setTrackPosition(initialTranslate, false);
+                currentTranslate = initialTranslate;
+                startTranslate = initialTranslate;
+            }
+            // 启动自动轮播
+            autoPlayEnabled = true;
+            startAutoPlay();
+            
+            // 由于图片加载可能导致父容器高度变化，resize已经处理，额外加载完成微调
+            window.addEventListener('load', () => {
+                reflowPosition();
+            });
+        }
+        
+        // 可选: 对图片加载后高度变化引起偏移，但是我们的track基于宽度百分比，translate使用px偏移是基于父容器宽度，
+        // 图片加载前后父容器宽度不变，因此偏移无误，但若因为图片高度撑开导致容器高度变化不影响水平偏移，无需额外处理。
+        init();
+    })();
+</script>
+</body>
+</html>
